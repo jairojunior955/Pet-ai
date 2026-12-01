@@ -1,6 +1,7 @@
 from ursina import *
 from ursina.models.procedural.cone import Cone
 from game.states import PetState
+from game.energy import Energy
 
 import math
 import random
@@ -18,6 +19,12 @@ class Fox(Entity):
         self.black = color.rgb32(25, 25, 25)
 
         self.elapsed_time = 0
+
+        self.energy = Energy(
+            initial_energy=100,
+            time_scale=60
+        )
+
         self.state = PetState.IDLE
         self.state_timer = 0
         self.state_duration = 3
@@ -199,7 +206,11 @@ class Fox(Entity):
             rotation_x=-20
         )
 
+    
     def change_state(self, new_state):
+
+        if self.state == new_state:
+            return
 
         self.state = new_state
         self.state_timer = 0
@@ -216,7 +227,15 @@ class Fox(Entity):
 
             self.state_duration = random.uniform(5, 10)
 
-        #print(f"Estado atual: {self.state.value}")
+        elif new_state == PetState.SLEEPING:
+
+            # Dormirá até recuperar energia
+            self.state_duration = float("inf")
+
+        print(
+            f"Estado: {self.state.value} | "
+            f"Energia: {self.energy.value:.1f}%"
+        )
 
     def choose_target(self):
 
@@ -236,12 +255,38 @@ class Fox(Entity):
 
     def choose_next_action(self):
 
+        # Energia crítica
+        if self.energy.needs_sleep:
+
+            self.change_state(PetState.SLEEPING)
+            return
+
+        # Energia baixa
+        if self.energy.needs_rest:
+
+            self.change_state(PetState.RESTING)
+            return
+
+        # Raposa cansada
+        if self.energy.is_tired:
+
+            walking_weight = 30
+            resting_weight = 70
+
+        else:
+
+            walking_weight = 75
+            resting_weight = 25
+
         next_state = random.choices(
             [
                 PetState.WALKING,
                 PetState.RESTING
             ],
-            weights=[75, 25],
+            weights=[
+                walking_weight,
+                resting_weight
+            ],
             k=1
         )[0]
 
@@ -292,36 +337,59 @@ class Fox(Entity):
     
     def animate_pet(self):
 
-        # Respiração
+        sleeping = self.state == PetState.SLEEPING
+        resting = self.state == PetState.RESTING
+        walking = self.state == PetState.WALKING
+
+        # Respiração mais lenta durante o sono
+        breathing_speed = 1.5 if sleeping else 2.5
+
         breathing = math.sin(
-            self.elapsed_time * 2.5
+            self.elapsed_time * breathing_speed
         ) * 0.015
 
-        self.visual.scale_y = 1 + breathing
+        # Postura do corpo
+        target_scale = 0.75 if sleeping else 1.0
+
+        self.visual.scale_y = lerp(
+            self.visual.scale_y,
+            target_scale + breathing,
+            min(time.dt * 3, 1)
+        )
 
         # Movimento da cauda
+        tail_amplitude = 2 if sleeping else 15
+
         self.tail.rotation_y = math.sin(
             self.elapsed_time * 2
-        ) * 15
+        ) * tail_amplitude
 
-        # Animação dos olhos
+        # Posição da cabeça
+        target_head_rotation = 15 if sleeping else 0
+
+        self.head.rotation_x = lerp(
+            self.head.rotation_x,
+            target_head_rotation,
+            min(time.dt * 3, 1)
+        )
+
+        # Olhos
         blinking = self.elapsed_time % 4 < 0.12
 
         for eye in self.eyes:
 
-            if self.state == PetState.RESTING:
+            if sleeping or resting or blinking:
                 eye.scale_y = 0.015
             else:
-                eye.scale_y = 0.015 if blinking else 0.19
+                eye.scale_y = 0.19
 
-        if self.state == PetState.WALKING:
+        # Animação de caminhada
+        if walking:
 
-            # Balanço do corpo
             self.visual.y = abs(
                 math.sin(self.elapsed_time * 8)
             ) * 0.06
 
-            # Animação das patas
             phases = [0, math.pi, math.pi, 0]
 
             for i, leg in enumerate(self.legs):
@@ -332,7 +400,6 @@ class Fox(Entity):
 
         else:
 
-            # Retornar à posição original
             self.visual.y = lerp(
                 self.visual.y,
                 0,
@@ -347,11 +414,27 @@ class Fox(Entity):
                     min(time.dt * 5, 1)
                 )
 
+
     def update(self):
 
         self.elapsed_time += time.dt
         self.state_timer += time.dt
 
+        # Atualizar energia conforme atividade
+        self.energy.update(
+        self.state,
+        time.dt
+        )
+
+        # Interromper atividades se estiver exausta
+        if (
+            self.state != PetState.SLEEPING
+            and self.energy.needs_sleep
+        ):
+
+            self.change_state(PetState.SLEEPING)
+
+        # Máquina de estados
         if self.state == PetState.IDLE:
 
             if self.state_timer >= self.state_duration:
@@ -360,12 +443,28 @@ class Fox(Entity):
 
         elif self.state == PetState.WALKING:
 
-            self.walk()
+            if self.energy.needs_rest:
+
+                self.change_state(PetState.RESTING)
+
+            else:
+
+                self.walk()
 
         elif self.state == PetState.RESTING:
 
-            if self.state_timer >= self.state_duration:
+            if (
+                self.state_timer >= self.state_duration
+                and self.energy.value >= 50
+            ):
 
                 self.change_state(PetState.IDLE)
 
+        elif self.state == PetState.SLEEPING:
+
+            if self.energy.can_wake_up:
+
+                self.change_state(PetState.IDLE)
+
+        # Atualizar animações
         self.animate_pet()
