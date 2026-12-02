@@ -1,9 +1,10 @@
 from ursina import *
-from ursina.shaders import lit_with_shadows_shader, unlit_shader
+from ursina.shaders import (lit_with_shadows_shader, unlit_shader)
 
 from game.world import World
 from game.pet import Fox
 from game.ui import PetUI
+from game.day_night import DayNightCycle
 
 app = Ursina()
 
@@ -17,14 +18,24 @@ Entity.default_shader = lit_with_shadows_shader
 
 world = World()
 
-Sky(shader=unlit_shader)
+sky = Sky(
+    shader=unlit_shader,
+    texture=None
+)
 
-AmbientLight(
+ambient = AmbientLight(
     color=color.rgba32(150, 150, 150, 255)
 )
 
 sun = DirectionalLight(shadows=True)
-sun.look_at(Vec3(1, -1, -1))
+
+day_night = DayNightCycle(
+    sun=sun,
+    ambient=ambient,
+    sky=sky,
+    day_duration=120,
+    start_hour=8
+)
 
 # Pet
 fox = Fox(
@@ -32,7 +43,7 @@ fox = Fox(
 )
 
 # Interface de estados e posição
-pet_ui = PetUI(fox)
+pet_ui = PetUI(fox, day_night)
 
 EditorCamera()
 

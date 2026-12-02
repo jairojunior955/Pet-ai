@@ -4,13 +4,18 @@ from ursina.shaders import unlit_shader
 
 class PetUI(Entity):
 
-    def __init__(self, pet):
+    def __init__(self, pet, day_night):
 
         super().__init__(parent=camera.ui)
 
         self.pet = pet
+        self.day_night = day_night
 
-        # Posição do painel
+        self.create_pet_panel()
+        self.create_clock_panel()
+
+    def create_pet_panel(self):
+
         self.container = Entity(
             parent=self,
             position=(-0.65, 0.31, 0)
@@ -34,7 +39,7 @@ class PetUI(Entity):
             scale=1.2
         )
 
-        # Estado atual
+        # Estado
         self.state_text = Text(
             parent=self.container,
             text="Estado: Parada",
@@ -50,7 +55,7 @@ class PetUI(Entity):
             scale=0.9
         )
 
-        # Texto da energia
+        # Energia
         self.energy_text = Text(
             parent=self.container,
             text="Energia: 100%",
@@ -79,7 +84,7 @@ class PetUI(Entity):
             position=(-0.18, -0.055, 0.1)
         )
 
-        # Condição física
+        # Condição
         self.condition_text = Text(
             parent=self.container,
             text="Condição: Disposta",
@@ -87,7 +92,42 @@ class PetUI(Entity):
             scale=0.9
         )
 
-    def update(self):
+    def create_clock_panel(self):
+
+        self.clock_container = Entity(
+            parent=self,
+            position=(0.72, 0.38, 0)
+        )
+
+        # Fundo do relógio
+        Entity(
+            parent=self.clock_container,
+            model='quad',
+            shader=unlit_shader,
+            color=color.rgba32(20, 25, 30, 230),
+            scale=(0.25, 0.17),
+            z=1
+        )
+
+        # Horário
+        self.clock_text = Text(
+            parent=self.clock_container,
+            text="08:00",
+            origin=(0, 0),
+            position=(0, 0.025, 0),
+            scale=2
+        )
+
+        # Período do dia
+        self.period_text = Text(
+            parent=self.clock_container,
+            text="Dia",
+            origin=(0, 0),
+            position=(0, -0.035, 0),
+            scale=0.9
+        )
+
+    def update_pet_panel(self):
 
         energy = self.pet.energy.value
 
@@ -109,12 +149,10 @@ class PetUI(Entity):
             f"{self.pet.energy.condition}"
         )
 
-        # Redimensionar preenchimento
         self.energy_bar.scale_x = (
             0.36 * energy / 100
         )
 
-        # Alterar cor conforme energia
         if energy >= 50:
 
             self.energy_bar.color = color.rgb32(
@@ -132,3 +170,44 @@ class PetUI(Entity):
             self.energy_bar.color = color.rgb32(
                 230, 70, 70
             )
+
+    def update_clock_panel(self):
+
+        self.clock_text.text = (
+            self.day_night.formatted_time
+        )
+
+        self.period_text.text = (
+            self.day_night.period
+        )
+
+        period = self.day_night.period
+
+        if period == "Noite":
+
+            self.clock_text.color = color.rgb32(
+                160, 185, 255
+            )
+
+        elif period == "Amanhecer":
+
+            self.clock_text.color = color.rgb32(
+                255, 190, 120
+            )
+
+        elif period == "Entardecer":
+
+            self.clock_text.color = color.rgb32(
+                255, 150, 90
+            )
+
+        else:
+
+            self.clock_text.color = color.rgb32(
+                255, 240, 190
+            )
+
+    def update(self):
+
+        self.update_pet_panel()
+        self.update_clock_panel()
